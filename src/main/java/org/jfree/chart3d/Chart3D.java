@@ -53,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.swing.event.EventListenerList;
@@ -842,8 +843,10 @@ public class Chart3D implements Drawable3D, ChartElement,
             chartBox = new ChartBox3D(w, h, depth, -w / 2, -h / 2, -depth / 2, 
                     this.chartBoxColor);
             chartBox.setXTicks(fetchXTickData(this.plot, tickUnits[0]));
-            chartBox.setYTicks(fetchYTickData(this.plot, tickUnits[1]));
+            chartBox.setYTicks(fetchYTickData(this.plot, tickUnits[1], 0));
             chartBox.setZTicks(fetchZTickData(this.plot, tickUnits[2]));
+            Map<Integer, List<TickData>> extraYTicks = fetchExtraYTickData(this.plot, tickUnits[1]);
+            chartBox.setExtraYTicks(extraYTicks);
             chartBox.setXMarkers(fetchXMarkerData(this.plot));
             chartBox.setYMarkers(fetchYMarkerData(this.plot));
             chartBox.setZMarkers(fetchZMarkerData(this.plot));
@@ -1033,16 +1036,42 @@ public class Chart3D implements Drawable3D, ChartElement,
      * @return A list of tick data instances representing the tick marks and
      *     values along the y-axis.
      */
-    private List<TickData> fetchYTickData(Plot3D plot, double tickUnit) {
+    private List<TickData> fetchYTickData(Plot3D plot, double tickUnit, int axisIndex) {
         if (plot instanceof CategoryPlot3D) {
             CategoryPlot3D cp = (CategoryPlot3D) plot;
+            ValueAxis3D axis = cp.getValueAxis(axisIndex);
+            if (axis != null) {
+                return axis.generateTickData(tickUnit);
+            }
             return cp.getValueAxis().generateTickData(tickUnit);
         }
         if (plot instanceof XYZPlot) {
             XYZPlot xp = (XYZPlot) plot;
+            ValueAxis3D axis = xp.getValueAxis(axisIndex);
+            if (axis != null) {
+                return axis.generateTickData(tickUnit);
+            }
             return xp.getYAxis().generateTickData(tickUnit);
         }
         return Collections.emptyList(); 
+    }
+
+    private Map<Integer, List<TickData>> fetchExtraYTickData(Plot3D plot, double tickUnit) {
+        Map<Integer, List<TickData>> result = new LinkedHashMap<>();
+        java.util.Set<Integer> indices;
+        if (plot instanceof CategoryPlot3D) {
+            indices = ((CategoryPlot3D) plot).getValueAxisIndices();
+        } else if (plot instanceof XYZPlot) {
+            indices = ((XYZPlot) plot).getValueAxisIndices();
+        } else {
+            return result;
+        }
+        for (int idx : indices) {
+            if (idx > 0) {
+                result.put(idx, fetchYTickData(plot, tickUnit, idx));
+            }
+        }
+        return result;
     }
 
     /**
@@ -1564,6 +1593,23 @@ public class Chart3D implements Drawable3D, ChartElement,
         }    
     }
     
+    private void applyAxisColor(Graphics2D g2, Plot3D plot, int axisIndex) {
+        Color axisColor = null;
+        if (plot instanceof CategoryPlot3D) {
+            axisColor = ((CategoryPlot3D) plot).getAxisColor(axisIndex);
+        } else if (plot instanceof XYZPlot) {
+            axisColor = ((XYZPlot) plot).getAxisColor(axisIndex);
+        }
+        if (axisColor == null) {
+            axisColor = org.jfree.chart3d.plot.AbstractPlot3D.getDefaultAxisColor(axisIndex);
+        }
+        g2.setColor(axisColor);
+    }
+
+    private void resetAxisColor(Graphics2D g2, Plot3D plot) {
+        g2.setColor(Color.BLACK);
+    }
+
     /**
      * Draws the axes for a chart.
      * 
@@ -1595,18 +1641,21 @@ public class Chart3D implements Drawable3D, ChartElement,
         boolean e = chartBox.faceE().isFrontFacing(pts);
         boolean f = chartBox.faceF().isFrontFacing(pts);
 
-        Axis3D xAxis = null, yAxis = null, zAxis = null;
+        Axis3D xAxis = null, zAxis = null;
+        ValueAxis3D yAxis = null;
+        Map<Integer, ValueAxis3D> allYAxes = new LinkedHashMap<>();
         if (this.plot instanceof XYZPlot) {
             XYZPlot pp = (XYZPlot) this.plot;
             xAxis = pp.getXAxis();
-            yAxis = pp.getYAxis();
             zAxis = pp.getZAxis();
+            allYAxes = pp.getValueAxes();
         } else if (this.plot instanceof CategoryPlot3D) {
             CategoryPlot3D pp = (CategoryPlot3D) this.plot;
             xAxis = pp.getColumnAxis();
-            yAxis = pp.getValueAxis();
             zAxis = pp.getRowAxis();
+            allYAxes = pp.getValueAxes();
         }
+        yAxis = allYAxes.get(0);
             
         if (xAxis != null && yAxis != null && zAxis != null) {
             double ab = (count(a, b) == 1 ? v0.distance(v1) : 0.0);
@@ -1663,6 +1712,46 @@ public class Chart3D implements Drawable3D, ChartElement,
                 ticks = chartBox.faceD().getYTicksB();
                 populateAnchorPoints(ticks, pts);
                 yAxis.draw(g2, v5, v4, v1, ticks, info, this.elementHinting);
+            }
+
+            for (Map.Entry<Integer, ValueAxis3D> entry : allYAxes.entrySet()) {
+                int axisIdx = entry.getKey();
+                if (axisIdx == 0) continue;
+                ValueAxis3D extraAxis = entry.getValue();
+                boolean drawLeft = (axisIdx % 2 == 1);
+                applyAxisColor(g2, this.plot, axisIdx);
+                if (drawLeft) {
+                    if (count(b, e) == 1) {
+                        List<TickData> eticks = chartBox.faceB().getExtraYTicksA(axisIdx);
+                        populateAnchorPoints(eticks, pts);
+                        if (!eticks.isEmpty()) {
+                            extraAxis.draw(g2, v0, v3, v7, eticks, info, this.elementHinting);
+                        }
+                    }
+                    if (count(d, e) == 1) {
+                        List<TickData> eticks = chartBox.faceD().getExtraYTicksB(axisIdx);
+                        populateAnchorPoints(eticks, pts);
+                        if (!eticks.isEmpty()) {
+                            extraAxis.draw(g2, v5, v4, v1, eticks, info, this.elementHinting);
+                        }
+                    }
+                } else {
+                    if (count(b, f) == 1) {
+                        List<TickData> eticks = chartBox.faceB().getExtraYTicksB(axisIdx);
+                        populateAnchorPoints(eticks, pts);
+                        if (!eticks.isEmpty()) {
+                            extraAxis.draw(g2, v1, v2, v4, eticks, info, this.elementHinting);
+                        }
+                    }
+                    if (count(d, f) == 1) {
+                        List<TickData> eticks = chartBox.faceD().getExtraYTicksA(axisIdx);
+                        populateAnchorPoints(eticks, pts);
+                        if (!eticks.isEmpty()) {
+                            extraAxis.draw(g2, v6, v7, v0, eticks, info, this.elementHinting);
+                        }
+                    }
+                }
+                resetAxisColor(g2, this.plot);
             }
 
             if (count(a, e) == 1 && longest(ae, af, cf, ce)) {

@@ -36,7 +36,9 @@ import java.awt.Color;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.jfree.chart3d.axis.TickData;
 import org.jfree.chart3d.graphics2d.Anchor2D;
@@ -69,6 +71,8 @@ public class ChartBox3D {
      * Tick info for the y-axis (or value axis). 
      */
     private List<TickData> yTicks;
+
+    private Map<Integer, List<TickData>> extraYTicks;
     
     /** 
      * Tick info for the z-axis (or row axis). 
@@ -122,6 +126,7 @@ public class ChartBox3D {
         this.color = color;
         this.xTicks = new ArrayList<>(0);
         this.yTicks = new ArrayList<>(0);
+        this.extraYTicks = new LinkedHashMap<>();
         this.zTicks = new ArrayList<>(0);
         this.xMarkers = new ArrayList<>(0);
         this.yMarkers = new ArrayList<>(0);
@@ -174,6 +179,22 @@ public class ChartBox3D {
     public void setYTicks(List<TickData> ticks) {
         Args.nullNotPermitted(ticks, "ticks");
         this.yTicks = ticks;
+    }
+
+    public Map<Integer, List<TickData>> getExtraYTicks() {
+        return this.extraYTicks;
+    }
+
+    public void setExtraYTicks(Map<Integer, List<TickData>> extraYTicks) {
+        Args.nullNotPermitted(extraYTicks, "extraYTicks");
+        this.extraYTicks = extraYTicks;
+    }
+
+    public List<TickData> getYTicksForAxis(int axisIndex) {
+        if (axisIndex == 0) {
+            return this.yTicks;
+        }
+        return this.extraYTicks.getOrDefault(axisIndex, Collections.emptyList());
     }
     
     /**
@@ -406,6 +427,25 @@ public class ChartBox3D {
             this.faceE.addYTicks(td0, td3);
             this.faceF.addYTicks(td1, td2);
             base += 4;
+        }
+
+        for (Map.Entry<Integer, List<TickData>> entry : this.extraYTicks.entrySet()) {
+            for (TickData t : entry.getValue()) {
+                double yy = this.yOffset + this.yLength * t.getPos();
+                box.addVertex(xOffset, yy, zOffset);
+                box.addVertex(xOffset + xLength, yy, zOffset);
+                box.addVertex(xOffset + xLength, yy, zOffset + zLength);
+                box.addVertex(xOffset, yy, zOffset + zLength);
+                TickData td0 = new TickData(t, base);
+                TickData td1 = new TickData(t, base + 1);
+                TickData td2 = new TickData(t, base + 2);
+                TickData td3 = new TickData(t, base + 3);
+                this.faceB.addExtraYTicks(entry.getKey(), td0, td1);
+                this.faceD.addExtraYTicks(entry.getKey(), td2, td3);
+                this.faceE.addExtraYTicks(entry.getKey(), td0, td3);
+                this.faceF.addExtraYTicks(entry.getKey(), td1, td2);
+                base += 4;
+            }
         }
 
         // add vertices for the z-grid lines (ACEF)
@@ -985,8 +1025,11 @@ public class ChartBox3D {
         /** Info about the y-axis ticks on edge A. */
         private final List<TickData> yTicksA;
         
-        /** Info about the y-axis ticks on edge B. */
         private final List<TickData> yTicksB;
+
+        private final Map<Integer, List<TickData>> extraYTicksA;
+
+        private final Map<Integer, List<TickData>> extraYTicksB;
         
         /** Info about the z-axis ticks on edge A. */
         private final List<TickData> zTicksA;
@@ -1015,6 +1058,8 @@ public class ChartBox3D {
             this.xTicksB = new ArrayList<>();
             this.yTicksA = new ArrayList<>();
             this.yTicksB = new ArrayList<>();
+            this.extraYTicksA = new LinkedHashMap<>();
+            this.extraYTicksB = new LinkedHashMap<>();
             this.zTicksA = new ArrayList<>();
             this.zTicksB = new ArrayList<>();
             this.xMarkers = new ArrayList<>();
@@ -1086,6 +1131,27 @@ public class ChartBox3D {
          */
         public List<TickData> getYTicksB() {
             return this.yTicksB;
+        }
+
+        public void addExtraYTicks(int axisIndex, TickData a, TickData b) {
+            this.extraYTicksA.computeIfAbsent(axisIndex, k -> new ArrayList<>()).add(a);
+            this.extraYTicksB.computeIfAbsent(axisIndex, k -> new ArrayList<>()).add(b);
+        }
+
+        public List<TickData> getExtraYTicksA(int axisIndex) {
+            return this.extraYTicksA.getOrDefault(axisIndex, Collections.emptyList());
+        }
+
+        public List<TickData> getExtraYTicksB(int axisIndex) {
+            return this.extraYTicksB.getOrDefault(axisIndex, Collections.emptyList());
+        }
+
+        public Map<Integer, List<TickData>> getExtraYTicksA() {
+            return this.extraYTicksA;
+        }
+
+        public Map<Integer, List<TickData>> getExtraYTicksB() {
+            return this.extraYTicksB;
         }
 
         /**

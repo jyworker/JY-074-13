@@ -32,14 +32,21 @@
 
 package org.jfree.chart3d.plot;
 
+import java.awt.Color;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.Serializable;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import javax.swing.event.EventListenerList;
 
 import org.jfree.chart3d.Chart3D;
 import org.jfree.chart3d.ChartElementVisitor;
+import org.jfree.chart3d.axis.ValueAxis3D;
 import org.jfree.chart3d.data.Dataset3DChangeEvent;
 import org.jfree.chart3d.data.Dataset3DChangeListener;
 import org.jfree.chart3d.data.ItemKey;
@@ -87,22 +94,79 @@ public abstract class AbstractPlot3D implements Plot3D,
     /** Storage for registered change listeners. */
     private transient EventListenerList listenerList;
 
-    /**
-     * A flag that controls whether the plot will notify listeners
-     * of changes (defaults to {@code true}, but sometimes it is useful 
-     * to disable this).
-     */
     private boolean notify;
 
-    /**
-     * Default constructor.
-     */
+    protected Map<Integer, ValueAxis3D> valueAxes;
+
+    protected Map<Integer, Color> axisColors;
+
+    public static final int MAX_Y_AXES = 4;
+
     protected AbstractPlot3D() {
         this.chart = null;
         this.dimensions = new Dimension3D(1.0, 1.0, 1.0);
         this.autoAdjustDimensions = true;
         this.listenerList = new EventListenerList();
         this.notify = true;
+        this.valueAxes = new LinkedHashMap<>();
+        this.axisColors = new LinkedHashMap<>();
+    }
+
+    public Map<Integer, ValueAxis3D> getValueAxes() {
+        return new LinkedHashMap<>(this.valueAxes);
+    }
+
+    public ValueAxis3D getValueAxis(int axisIndex) {
+        return this.valueAxes.get(axisIndex);
+    }
+
+    public void addValueAxis(int axisIndex, ValueAxis3D axis) {
+        if (axisIndex < 0 || axisIndex >= MAX_Y_AXES) {
+            throw new IllegalArgumentException("axisIndex must be between 0 and " + (MAX_Y_AXES - 1));
+        }
+        if (this.valueAxes.size() >= MAX_Y_AXES && !this.valueAxes.containsKey(axisIndex)) {
+            throw new IllegalStateException("Maximum number of Y axes (" + MAX_Y_AXES + ") reached");
+        }
+        this.valueAxes.put(axisIndex, axis);
+        if (!this.axisColors.containsKey(axisIndex)) {
+            this.axisColors.put(axisIndex, getDefaultAxisColor(axisIndex));
+        }
+        fireChangeEvent(true);
+    }
+
+    public void removeValueAxis(int axisIndex) {
+        ValueAxis3D removed = this.valueAxes.remove(axisIndex);
+        this.axisColors.remove(axisIndex);
+        if (removed != null) {
+            fireChangeEvent(true);
+        }
+    }
+
+    public Set<Integer> getValueAxisIndices() {
+        return new TreeSet<>(this.valueAxes.keySet());
+    }
+
+    public int getValueAxisCount() {
+        return this.valueAxes.size();
+    }
+
+    public void setAxisColor(int axisIndex, Color color) {
+        this.axisColors.put(axisIndex, color);
+        fireChangeEvent(false);
+    }
+
+    public Color getAxisColor(int axisIndex) {
+        return this.axisColors.get(axisIndex);
+    }
+
+    public Map<Integer, Color> getAxisColors() {
+        return new LinkedHashMap<>(this.axisColors);
+    }
+
+    public static Color getDefaultAxisColor(int axisIndex) {
+        Color[] defaults = {new Color(0x1F77B4), new Color(0xFF7F0E),
+                new Color(0x2CA02C), new Color(0xD62728)};
+        return defaults[axisIndex % defaults.length];
     }
 
     /**
@@ -195,6 +259,12 @@ public abstract class AbstractPlot3D implements Plot3D,
         }
         AbstractPlot3D that = (AbstractPlot3D) obj;
         if (!this.dimensions.equals(that.dimensions)) {
+            return false;
+        }
+        if (!this.valueAxes.equals(that.valueAxes)) {
+            return false;
+        }
+        if (!this.axisColors.equals(that.axisColors)) {
             return false;
         }
         return true;

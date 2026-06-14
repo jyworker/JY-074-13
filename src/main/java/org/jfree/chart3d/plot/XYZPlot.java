@@ -42,6 +42,7 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.jfree.chart3d.internal.Args;
 import org.jfree.chart3d.ChartElementVisitor;
@@ -162,6 +163,8 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
         this.yAxis = yAxis;
         this.yAxis.addChangeListener(this);
         this.yAxis.configureAsYAxis(this);
+        this.valueAxes.put(0, yAxis);
+        this.axisColors.put(0, getDefaultAxisColor(0));
         this.gridlinesVisibleX = true;
         this.gridlinePaintX = Color.WHITE;
         this.gridlineStrokeX = DEFAULT_GRIDLINE_STROKE;
@@ -255,6 +258,7 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
         yAxis.configureAsYAxis(this);
         yAxis.addChangeListener(this);
         this.yAxis = yAxis;
+        this.valueAxes.put(0, yAxis);
         fireChangeEvent(true);
     }
     
@@ -532,7 +536,7 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
      * @return A list containing legend item info.
      */
     @Override
-    @SuppressWarnings("unchecked") // we don't know the generic types of the dataset
+    @SuppressWarnings("unchecked")
     public List<LegendItemInfo> getLegendInfo() {
         List<LegendItemInfo> result = new ArrayList<>();
         List<Comparable<?>> keys = this.dataset.getSeriesKeys();
@@ -541,7 +545,18 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
                     this.dataset, key);
             int series = this.dataset.getSeriesIndex(key);
             Color color = this.renderer.getColorSource().getLegendColor(series);
-            LegendItemInfo info = new StandardLegendItemInfo(key, label, color);
+            int axisIndex = series % Math.max(1, this.valueAxes.size());
+            StandardLegendItemInfo info = new StandardLegendItemInfo(key, label, color);
+            Color axisColor = this.axisColors.get(axisIndex);
+            if (axisColor == null) {
+                axisColor = getDefaultAxisColor(axisIndex);
+            }
+            info.getProperties().put("axisIndex", axisIndex);
+            info.getProperties().put("axisColor", axisColor);
+            ValueAxis3D axis = this.valueAxes.get(axisIndex);
+            if (axis != null && axis.getLabel() != null) {
+                info.getProperties().put("axisLabel", axis.getLabel());
+            }
             result.add(info);
         }
         return result;
@@ -608,7 +623,9 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
     @Override
     public void receive(ChartElementVisitor visitor) {
         this.xAxis.receive(visitor);
-        this.yAxis.receive(visitor);
+        for (ValueAxis3D va : this.valueAxes.values()) {
+            va.receive(visitor);
+        }
         this.zAxis.receive(visitor);
         this.renderer.receive(visitor);
         visitor.visit(this);
@@ -681,10 +698,15 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
     public void axisChanged(Axis3DChangeEvent event) {
         if (xAxis == event.getAxis()) {
             xAxis.configureAsXAxis(this);
-        } else if (yAxis == event.getAxis()) {
-            yAxis.configureAsYAxis(this);
         } else if (zAxis == event.getAxis()) {
             zAxis.configureAsZAxis(this);
+        } else {
+            for (Map.Entry<Integer, ValueAxis3D> entry : this.valueAxes.entrySet()) {
+                if (entry.getValue() == event.getAxis()) {
+                    entry.getValue().configureAsYAxis(this);
+                    break;
+                }
+            }
         }
         fireChangeEvent(event.requiresWorldUpdate());
     }
@@ -713,7 +735,9 @@ public class XYZPlot extends AbstractPlot3D implements Dataset3DChangeListener,
     @Override
     public void datasetChanged(Dataset3DChangeEvent event) {
         this.xAxis.configureAsXAxis(this);
-        this.yAxis.configureAsYAxis(this);
+        for (ValueAxis3D va : this.valueAxes.values()) {
+            va.configureAsYAxis(this);
+        }
         this.zAxis.configureAsZAxis(this);
         super.datasetChanged(event);
     }

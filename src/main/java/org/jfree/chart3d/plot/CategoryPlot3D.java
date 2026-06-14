@@ -41,6 +41,7 @@ import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.jfree.chart3d.Chart3D;
 import org.jfree.chart3d.ChartElementVisitor;
@@ -212,6 +213,9 @@ public class CategoryPlot3D extends AbstractPlot3D
         this.columnAxis.addChangeListener(this);
         this.valueAxis = valueAxis;
         this.valueAxis.addChangeListener(this);
+        this.valueAxis.configureAsValueAxis(this);
+        this.valueAxes.put(0, valueAxis);
+        this.axisColors.put(0, getDefaultAxisColor(0));
         this.rowAxis.configureAsRowAxis(this);
         this.columnAxis.configureAsColumnAxis(this);
         this.valueAxis.configureAsValueAxis(this);
@@ -308,8 +312,9 @@ public class CategoryPlot3D extends AbstractPlot3D
         this.renderer.removeChangeListener(this);
         this.renderer = renderer;
         this.renderer.addChangeListener(this);
-        // a new renderer might mean the axis range needs changing...
-        this.valueAxis.configureAsValueAxis(this);
+        for (ValueAxis3D va : this.valueAxes.values()) {
+            va.configureAsValueAxis(this);
+        }
         fireChangeEvent(true);
     }
 
@@ -384,6 +389,7 @@ public class CategoryPlot3D extends AbstractPlot3D
         this.valueAxis = axis;
         this.valueAxis.configureAsValueAxis(this);
         this.valueAxis.addChangeListener(this);
+        this.valueAxes.put(0, axis);
         fireChangeEvent(true);
     }
 
@@ -684,7 +690,7 @@ public class CategoryPlot3D extends AbstractPlot3D
      * {@code null}).
      */
     @Override
-    @SuppressWarnings("unchecked") // we don't know the dataset generic types
+    @SuppressWarnings("unchecked")
     public List<LegendItemInfo> getLegendInfo() {
         List<LegendItemInfo> result = new ArrayList<>();
         List<Comparable<?>> keys = this.dataset.getSeriesKeys();
@@ -693,8 +699,19 @@ public class CategoryPlot3D extends AbstractPlot3D
             Color color = this.renderer.getColorSource().getLegendColor(series);
             String seriesLabel = this.legendLabelGenerator.generateSeriesLabel(
                     this.dataset, key);
-            LegendItemInfo info = new StandardLegendItemInfo(key,
+            int axisIndex = series % Math.max(1, this.valueAxes.size());
+            StandardLegendItemInfo info = new StandardLegendItemInfo(key,
                     seriesLabel, color);
+            Color axisColor = this.axisColors.get(axisIndex);
+            if (axisColor == null) {
+                axisColor = getDefaultAxisColor(axisIndex);
+            }
+            info.getProperties().put("axisIndex", axisIndex);
+            info.getProperties().put("axisColor", axisColor);
+            ValueAxis3D axis = this.valueAxes.get(axisIndex);
+            if (axis != null && axis.getLabel() != null) {
+                info.getProperties().put("axisLabel", axis.getLabel());
+            }
             result.add(info);
         }
         return result;
@@ -740,7 +757,9 @@ public class CategoryPlot3D extends AbstractPlot3D
     public void receive(ChartElementVisitor visitor) {
         this.columnAxis.receive(visitor);
         this.rowAxis.receive(visitor);
-        this.valueAxis.receive(visitor);
+        for (ValueAxis3D va : this.valueAxes.values()) {
+            va.receive(visitor);
+        }
         this.renderer.receive(visitor);
         visitor.visit(this);
     }
@@ -816,15 +835,15 @@ public class CategoryPlot3D extends AbstractPlot3D
      */
     @Override
     public void datasetChanged(Dataset3DChangeEvent event) {
-        // update the category axis labels 
-        // and the value axis range
         if (this.autoAdjustDimensions) {
             this.dimensions = calculateDimensions();
         }
         this.columnAxis.configureAsColumnAxis(this);
         this.rowAxis.configureAsRowAxis(this);
-        this.valueAxis.configureAsValueAxis(this);
-        super.datasetChanged(event);  // propagates a plot change event
+        for (ValueAxis3D va : this.valueAxes.values()) {
+            va.configureAsValueAxis(this);
+        }
+        super.datasetChanged(event);
     }
 
     /**

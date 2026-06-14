@@ -65,6 +65,8 @@ public interface Axis3D extends ChartElement {
      * @see #isVisible() 
      */
     void setVisible(boolean visible);
+
+    String getLabel();
     
     /**
      * Returns the font that is used to display the main axis label.
